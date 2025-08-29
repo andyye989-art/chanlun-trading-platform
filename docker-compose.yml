@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  # 后端服务
+  backend:
+    build: ./changlun-backend
+    container_name: changlun-backend
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=production
+      - DATABASE_URL=sqlite:///database/app.db
+    volumes:
+      - ./data:/app/database
+      - ./logs:/app/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # 前端服务
+  frontend:
+    build: ./changlun-trading-platform
+    container_name: changlun-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # Redis缓存（可选）
+  redis:
+    image: redis:7-alpine
+    container_name: changlun-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+
+  # 定时任务调度器
+  scheduler:
+    build: ./changlun-backend
+    container_name: changlun-scheduler
+    command: python src/tasks/scheduler.py
+    environment:
+      - FLASK_ENV=production
+      - DATABASE_URL=sqlite:///database/app.db
+      - REDIS_URL=redis://redis:6379/0
+    volumes:
+      - ./data:/app/database
+      - ./logs:/app/logs
+    depends_on:
+      - backend
+      - redis
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+
+networks:
+  default:
+    name: changlun-network
+
